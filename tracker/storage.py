@@ -18,7 +18,8 @@ def close_db(error=None):
 
 
 def initialize():
-    get_db().executescript('''
+    db = get_db()
+    db.executescript('''
     CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY,
         username TEXT NOT NULL UNIQUE,
@@ -35,18 +36,31 @@ def initialize():
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     ''')
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        columns = {row['name'] for row in db.execute('PRAGMA table_info(study_sessions)')}
+        if 'submission_id' not in columns:
+            db.execute('ALTER TABLE study_sessions ADD COLUMN submission_id TEXT')
+        db.execute('''CREATE UNIQUE INDEX IF NOT EXISTS unique_study_submission
+            ON study_sessions (user_id, submission_id)''')
 
 
 class StudyRepository:
     def __init__(self, connection):
         self.db = connection
 
-    def add(self, user_id, values):
-        cursor = self.db.execute('''INSERT INTO study_sessions
-            (user_id, subject, session_date, duration_minutes, note)
-            VALUES (?, ?, ?, ?, ?)''', (user_id, *values))
-        self.db.commit()
-        return cursor.lastrowid
+    def add(self, user_id, values, submission_id=None):
+        with self.db:
+            cursor = self.db.execute('''INSERT INTO study_sessions
+                (user_id, subject, session_date, duration_minutes, note, submission_id)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(user_id, submission_id) DO NOTHING''',
+                (user_id, *values, submission_id))
+            if cursor.rowcount:
+                return cursor.lastrowid
+            row = self.db.execute('''SELECT id FROM study_sessions
+                WHERE user_id = ? AND submission_id = ?''', (user_id, submission_id)).fetchone()
+            return row['id']
 
     def recent(self, user_id):
         return self.db.execute('''SELECT * FROM study_sessions WHERE user_id = ?

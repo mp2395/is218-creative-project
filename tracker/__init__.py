@@ -1,5 +1,7 @@
 """Study tracker: a local Flask application with server-enforced ownership."""
-from datetime import date
+from datetime import date, timedelta
+from hashlib import sha256
+from uuid import UUID, uuid4
 from pathlib import Path
 import os
 import secrets
@@ -37,6 +39,8 @@ def create_app(config=None):
     app.config.update(
         SECRET_KEY=key, DATABASE=str(Path(app.instance_path) / 'tracker.sqlite3'),
         SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax',
+        PERMANENT_SESSION_LIFETIME=timedelta(minutes=30),
+        SESSION_REFRESH_EACH_REQUEST=False,
         MAX_CONTENT_LENGTH=16 * 1024,
     )
     if config:
@@ -49,8 +53,13 @@ def create_app(config=None):
 
     @manager.user_loader
     def load_user(user_id):
-        row = get_db().execute('SELECT id, display_name FROM users WHERE id = ?', (user_id,)).fetchone()
-        return User(row) if row else None
+        row = get_db().execute('SELECT * FROM users WHERE id = ?', (user_id,)).fetchone()
+        if row is None:
+            return None
+        stamp = sha256(row['password_hash'].encode()).hexdigest()
+        if not secrets.compare_digest(stamp, session.get('credential_stamp', '')):
+            return None
+        return User(row)
 
     @app.after_request
     def response_headers(response):
@@ -115,6 +124,8 @@ def create_app(config=None):
             if row and check_password_hash(row['password_hash'], request.form.get('password', '')):
                 session.clear()
                 login_user(User(row))
+                session.permanent = True
+                session['credential_stamp'] = sha256(row['password_hash'].encode()).hexdigest()
                 # Ignore arbitrary next URLs rather than allow an external redirect.
                 return redirect(url_for('dashboard'))
             error = 'Username or password is incorrect.'
@@ -127,6 +138,42 @@ def create_app(config=None):
         session.clear()
         return redirect(url_for('index'))
 
+    @app.route('/account', methods=['GET', 'POST'])
+    @login_required
+    def account():
+        error = None
+        if request.method == 'POST':
+            db = get_db()
+            owner = current_user.id
+            name = request.form.get('display_name', '').strip()
+            password = request.form.get('new_password', '')
+            confirmation = request.form.get('confirm_password', '')
+            old_hash = db.execute('SELECT password_hash FROM users WHERE id = ?', (owner,)).fetchone()[0]
+            if not 1 <= len(name) <= 80:
+                error = 'Enter a display name of 1–80 characters.'
+            elif (password or confirmation) and not 12 <= len(password) <= 128:
+                error = 'Use a new password of 12–128 characters.'
+            elif password != confirmation:
+                error = 'New passwords do not match.'
+            elif not check_password_hash(old_hash, request.form.get('current_password', '')):
+                error = 'Current password is incorrect.'
+            else:
+                new_hash = generate_password_hash(password) if password else old_hash
+                with db:
+                    updated = db.execute('''UPDATE users SET display_name = ?, password_hash = ?
+                        WHERE id = ? AND password_hash = ?''', (name, new_hash, owner, old_hash))
+                if not updated.rowcount:
+                    error = 'Account settings changed. Sign in again and retry.'
+                elif password:
+                    logout_user()
+                    session.clear()
+                    flash('Account updated. Sign in with your new password.')
+                    return redirect(url_for('login'))
+                else:
+                    flash('Display name updated.')
+                    return redirect(url_for('account'))
+        return render_template('account.html', error=error), 400 if error else 200
+
     @app.get('/dashboard')
     @login_required
     def dashboard():
@@ -137,21 +184,26 @@ def create_app(config=None):
     @login_required
     def new_study():
         error = None
+        submission_id = str(uuid4())
         if request.method == 'POST':
+            try:
+                submission_id = str(UUID(request.form.get('submission_id', '')))
+            except ValueError:
+                abort(400, 'Reload the form before saving.')
             try:
                 values = validate_study(request.form, today=date.today())
             except ValueError as exc:
                 error = str(exc)
             else:
                 try:
-                    record_id = StudyRepository(get_db()).add(current_user.id, values)
+                    record_id = StudyRepository(get_db()).add(current_user.id, values, submission_id)
                 except sqlite3.Error:
                     get_db().rollback()
                     error = 'The session could not be saved. No success was recorded. Try again.'
                 else:
                     flash('Study session saved.')
                     return redirect(url_for('study_detail', record_id=record_id))
-        return render_template('new.html', error=error, today=date.today().isoformat()), 400 if error else 200
+        return render_template('new.html', error=error, today=date.today().isoformat(), submission_id=submission_id), 400 if error else 200
 
     @app.get('/sessions/<int:record_id>')
     @login_required
