@@ -46,7 +46,12 @@ def save(client, **changes):
     data = {'subject': 'IS218', 'session_date': '2026-01-15',
             'duration_minutes': '45', 'note': 'Reviewed functions'}
     data.update(changes)
-    return client.post('/sessions/new', data={**data, 'csrf_token': token(client, '/sessions/new')})
+    page = client.get('/sessions/new')
+    for field in ('csrf_token', 'submission_id'):
+        match = re.search(fr'name="{field}" value="([^"]+)"', page.text)
+        assert match, field
+        data.setdefault(field, match.group(1))
+    return client.post('/sessions/new', data=data)
 
 
 def test_complete_slice_and_reopen_after_restart(app):
@@ -189,7 +194,7 @@ def test_failed_write_has_no_success_or_partial_record(app, monkeypatch):
     client = app.test_client()
     register(client)
     login(client)
-    def fail(self, user_id, values):
+    def fail(self, user_id, values, submission_id):
         self.db.execute('''INSERT INTO study_sessions
             (user_id, subject, session_date, duration_minutes, note) VALUES (?, ?, ?, ?, ?)''', (user_id, *values))
         raise sqlite3.OperationalError('simulated write failure')
@@ -225,3 +230,60 @@ def test_no_private_page_cache(app):
     login(client)
     page = client.get('/dashboard')
     assert page.headers['Cache-Control'] == 'no-store'
+
+
+def test_repeated_save_reuses_record_but_new_form_saves_again(app):
+    client = app.test_client()
+    register(client)
+    login(client)
+    from uuid import uuid4
+    submission_id = str(uuid4())
+    first = save(client, submission_id=submission_id)
+    retry = save(client, submission_id=submission_id)
+    assert first.status_code == retry.status_code == 302
+    assert first.headers['Location'] == retry.headers['Location']
+    assert '1 saved session' in client.get('/dashboard').text
+    assert save(client).headers['Location'] != first.headers['Location']
+
+
+def test_expired_session_blocks_history_and_stale_save(app):
+    from datetime import timedelta
+
+    client = app.test_client()
+    register(client)
+    login(client)
+    record = save(client).headers['Location']
+    csrf = token(client, '/sessions/new')
+    app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(seconds=-1)
+    assert '/login' in client.get('/dashboard').headers['Location']
+    assert client.post('/sessions/new', data={'csrf_token': csrf}).status_code == 400
+    app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(minutes=30)
+    returned = app.test_client()
+    assert login(returned).status_code == 302
+    assert returned.get(record).status_code == 200
+    assert '1 saved session' in returned.get('/dashboard').text
+
+
+def test_account_updates_and_password_change_ends_old_login(app):
+    client, other_session = app.test_client(), app.test_client()
+    register(client)
+    login(client)
+    login(other_session)
+    record = save(client).headers['Location']
+
+    def update(current_password, **changes):
+        return client.post('/account', data={
+            'csrf_token': token(client, '/account'), 'display_name': 'Study Tester',
+            'current_password': current_password, **changes,
+        })
+
+    assert update('wrong').status_code == 400
+    assert 'Study Tester' not in client.get('/dashboard').text
+    assert update(PASSWORD).status_code == 302
+    assert 'Study Tester' in client.get('/dashboard').text
+    new_password = 'New-Synthetic-Password-2026'
+    assert update(PASSWORD, new_password=new_password, confirm_password=new_password).headers['Location'] == '/login'
+    assert '/login' in other_session.get(record).headers['Location']
+    assert login(client).status_code == 400
+    assert login(client, password=new_password).status_code == 302
+    assert client.get(record).status_code == 200
