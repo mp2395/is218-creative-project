@@ -1,6 +1,6 @@
-# Study Session Tracker — Review 2
+# Study Session Tracker — Review 3
 
-Megha Patel / IS218. Local first working slice generated with ChatGPT; student walkthrough and real peer review remain pending.
+Megha Patel / IS218. Local integrated build prepared with ChatGPT. Updated Mac walkthrough and classmate review are pending.
 
 ## Start on a Mac
 
@@ -21,14 +21,14 @@ Open http://127.0.0.1:5051. Create a synthetic account with a 12-character-or-lo
 python -m pytest -q
 ```
 
-38 checks were executed during preparation. See CHECKS.md and evidence/pytest.txt. They include a new app instance using the same database. Run again on your Mac and record your own results.
+41 checks passed. See [Review 3 check results](REVIEW-3-CHECKS.md).
 
 ## Architecture and limits
 
 Browser -> Flask routes and Flask-Login -> validation / StudyRepository -> SQLite. CSRFProtect guards POST requests. Werkzeug hashes passwords. Queries bind SQL parameters and filter by the authenticated owner. SQLite and a generated secret are kept under instance/, ignored by Git. Synthetic testing only.
 
-This is a local class prototype. No rate limiting, recovery/email service, multi-session revocation, or production deployment is claimed. Public hosting requires HTTPS, secure-cookie configuration, operational hardening, and review. Display-name/password maintenance is planned for later. GitHub Pages serves index.html research documentation; it cannot run app.py.
+This is a local class prototype. No rate limiting, recovery/email service, or production deployment is claimed. Public hosting requires HTTPS, secure-cookie configuration, operational hardening, and review. Use Account to update your display name or password. A password change ends earlier logins. GitHub Pages serves index.html research documentation; it cannot run app.py.
 
-Date handling uses the server's local calendar date for completed sessions. Timezone-aware history is future work. No database migration is needed for this first schema; later schema changes need an explicit migration.
+Date handling uses the server's local calendar date for completed sessions. Timezone-aware history is future work. Startup adds a submission ID column and unique index to existing Review 2 databases while retaining existing records.
 
 Research: index.html. Same evolving project record: SPEC.md. Pattern comparison: PATTERN-EXPERIMENT.md. Real peer task: REVIEW-TASK.md.
