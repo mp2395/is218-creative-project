@@ -32,3 +32,9 @@ This is a local class prototype. No rate limiting, recovery/email service, or pr
 Date handling uses the server's local calendar date for completed sessions. Timezone-aware history is future work. Startup adds a submission ID column and unique index to existing Review 2 databases while retaining existing records.
 
 Research: index.html. Same evolving project record: SPEC.md. Pattern comparison: PATTERN-EXPERIMENT.md. Real peer task: REVIEW-TASK.md.
+
+## Review 4 handoff
+
+Use two test accounts and fake data. With the first account, save a 25-minute IS218 session. Note its record number. Sign out, sign back in, and open that number from My sessions. Change the display name and password in Account, then sign in with the new password and reopen the record. Sign in as the second account and confirm that its list excludes the first account's record.
+
+Use Python 3.12 for the same setup as CI. Run `python -m pytest -q` before your walkthrough. See [handoff and review evidence](REVIEW-4-CHECKS.md) and [GitHub Actions](https://github.com/mp2395/is218-creative-project/actions).
