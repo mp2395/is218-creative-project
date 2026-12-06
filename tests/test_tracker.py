@@ -73,7 +73,7 @@ def test_complete_slice_and_reopen_after_restart(app):
     history = returned.get('/dashboard').text
     record_number = location.rsplit('/', 1)[-1]
     assert '45 minutes across 1 saved session' in history
-    assert f'IS218 <span class="hint">#{record_number}</span>' in history
+    assert f'IS218 <span class="hint">Record #{record_number}</span>' in history
 
 
 def test_password_is_hashed_and_wrong_login_rejected(app):

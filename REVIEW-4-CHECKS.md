@@ -6,7 +6,7 @@ The save confirmation shows a record number. The saved history now shows the sam
 
 ## Checked
 
-Ran `python -m pytest -q` on the updated source. All 41 tests passed, including opening a saved record after sign-out, restart, and sign-in. That test now verifies the record number in history. Other checks cover second-account privacy, expiry, duplicate saves, and account updates. The configured GitHub Actions job runs the same command on Python 3.12. The hosted run is pending publication.
+Ran `python -m pytest -q` on the updated source. All 41 tests passed, including opening a saved record after sign-out, restart, and sign-in. That test now verifies the record number in history. Other checks cover second-account privacy, expiry, duplicate saves, and account updates. The configured GitHub Actions job runs the same command on Python 3.12. [GitHub Actions passed on the initial Review 4 handoff commit](https://github.com/mp2395/is218-creative-project/actions/runs/47482550464). The hosted run for the label follow-up is pending publication.
 
 ## Run and review
 
@@ -14,9 +14,8 @@ Follow the [Mac setup](README.md#start-on-a-mac). Ask a classmate to use a test 
 
 ## Real peer evidence
 
-- Reviewer, date, and GitHub issue: pending.
-- What happened on the first try: pending.
-- Decision and commit linked to the observation: pending.
+- Walkthrough and first-try comment: [GitHub issue #1](https://github.com/mp2395/is218-creative-project/issues/1).
+- Follow-up change: Label the number “Record #” in My sessions so it matches the saved-session screen. The commit link can be added to the issue after publishing.
 - Result when the same reviewer repeated the task: pending.
 
 ## Design and AI
